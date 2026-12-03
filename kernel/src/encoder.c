@@ -50,6 +50,8 @@ void encoder_init(enum encoder_mapping encoder, struct encoder_pin_attr *attr)
 
 void encoder_stop(enum encoder_mapping encoder)
 {
+    disable_exti(PIN_NUM(encoder, a));
+    disable_exti(PIN_NUM(encoder, b));
 }
 
 /**
@@ -76,10 +78,29 @@ int sys_register_encoder_callback(uint32_t encoder,
 
 // NOTE: Make any modifications to the irq handlers if needed. This is where
 // your PCB design decisions may make your life either easier or harder!
+static void handle_encoder(enum encoder_mapping encoder)
+{
+    struct encoder_attr *enc = &encoder_attributes[encoder];
+    struct pin *a = &enc->pins.encoder_pin_a;
+    struct pin *b = &enc->pins.encoder_pin_b;
+
+    if (!exti_is_pending(a->num) && !exti_is_pending(b->num)) return;
+
+    exti_clear_pending_bit(a->num);
+    exti_clear_pending_bit(b->num);
+
+    if (enc->encoder_isr_callback != NULL) {
+        enc->encoder_isr_callback(gpio_read(a->port, a->num),
+                                  gpio_read(b->port, b->num));
+    }
+}
+
 void encoder_irq_handler_left()
 {
+    handle_encoder(ENCODER_LEFT);
 }
 
 void encoder_irq_handler_right()
 {
+    handle_encoder(ENCODER_RIGHT);
 }

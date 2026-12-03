@@ -46,7 +46,7 @@ struct uart_reg_map {
 #define USART2_IRQ_NUM 38
 
 // kernel buffer size in bytes
-#define UART_BUF_SIZE 16
+#define UART_BUF_SIZE 128
 
 // fixed-size ring buffer with O(1) push and pop 
 typedef struct {

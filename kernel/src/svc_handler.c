@@ -17,6 +17,11 @@
 #include <syscall_thread.h>
 
 #include <syscall_mutex.h>
+#include <button.h>
+#include <encoder.h>
+#include <lcd_driver.h>
+#include <motor_driver.h>
+#include <uart.h>
 
 #define UNUSED __attribute__((unused))
 
@@ -90,12 +95,25 @@ void svc_c_handler( uint32_t *frame ) {
     else
       sys_thread_kill();
     break;
-  // case SVC_SERVO_ENABLE:
-  //   frame[0] = sys_servo_enable( frame[0], frame[1] );
-  //   break;
-  // case SVC_SERVO_SET:
-  //   frame[0] = sys_servo_set( frame[0], frame[1] );
-  //   break;
+  case SVC_SET_MOTOR:
+    frame[0] = sys_motor_set(frame[0], frame[1], (direction_t) frame[2]);
+    break;
+  case SVC_REG_ENC_CALLBACK:
+    frame[0] = sys_register_encoder_callback(
+        frame[0], (void (*)(uint32_t, uint32_t)) frame[1]);
+    break;
+  case SVC_LCD_WRITE:
+    lcd_set_cursor(frame[0], 0);
+    lcd_print((char *) frame[1]);
+    break;
+  case SVC_UART_GETC: {
+    char c;
+    frame[0] = (uart_get_byte(&c) == 0) ? (uint32_t) c : (uint32_t) -1;
+    break;
+  }
+  case SVC_BUTTON_DELTA:
+    frame[0] = sys_get_button_delta();
+    break;
 
   default:
     DEBUG_PRINT( "Not implemented, svc num %d\n", svc_number );

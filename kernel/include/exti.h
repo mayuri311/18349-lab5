@@ -32,4 +32,7 @@ void disable_exti(uint32_t channel);
  */
 void exti_clear_pending_bit(uint32_t channel);
 
+int exti_is_pending(uint32_t channel);
+void exti9_5_irq_handler(void);
+
 #endif /* _EXTI_H_ */

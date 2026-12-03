@@ -152,12 +152,32 @@ servo_set:
 .thumb_func
 .global register_encoder_callback
 register_encoder_callback:
-  bkpt
+  svc #SVC_REG_ENC_CALLBACK
+  bx lr
 
 .thumb_func
 .global motor_set
 motor_set:
-  bkpt
+  svc #SVC_SET_MOTOR
+  bx lr
+
+.thumb_func
+.global lcd_write
+lcd_write:
+  svc #SVC_LCD_WRITE
+  bx lr
+
+.thumb_func
+.global uart_getc
+uart_getc:
+  svc #SVC_UART_GETC
+  bx lr
+
+.thumb_func
+.global get_button_delta
+get_button_delta:
+  svc #SVC_BUTTON_DELTA
+  bx lr
 
 .thumb_func
 .global _kill

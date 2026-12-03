@@ -1,3 +1,5 @@
+#include <button.h>
+#include <encoder.h>
 #include <exti.h>
 #include <gpio.h>
 #include <printk.h>
@@ -27,19 +29,53 @@ struct syscfg
 #define SYSCFG_BASE (struct syscfg *)0x40013800
 
 #define BITS_PER_EXTI 4
+#define EXTI_PER_REG 4
+#define EXTI_PORT_MASK 0xF
 
 #define RCC_APB2_SYSCFG_EN (1 << 14)
 
 void enable_exti(gpio_port port, uint32_t channel, uint32_t edge)
 {
+    struct rcc_reg_map *rcc = RCC_BASE;
+    struct syscfg *syscfg = SYSCFG_BASE;
+    struct exti *exti = EXTI_BASE;
+    uint32_t mask = 1 << channel;
+    uint32_t shift = (channel % EXTI_PER_REG) * BITS_PER_EXTI;
+
+    rcc->apb2_enr |= RCC_APB2_SYSCFG_EN;
+    syscfg->exti[channel / EXTI_PER_REG] &= ~(EXTI_PORT_MASK << shift);
+    syscfg->exti[channel / EXTI_PER_REG] |= port << shift;
+
+    exti->rtsr &= ~mask;
+    exti->ftsr &= ~mask;
+    if (edge & RISING_EDGE) exti->rtsr |= mask;
+    if (edge & FALLING_EDGE) exti->ftsr |= mask;
+
+    exti_clear_pending_bit(channel);
+    exti->imr |= mask;
 }
 
 void disable_exti(uint32_t channel)
 {
+    struct exti *exti = EXTI_BASE;
+    exti->imr &= ~(1 << channel);
 }
 
 void exti_clear_pending_bit(uint32_t channel)
 {
+    struct exti *exti = EXTI_BASE;
+    exti->pr = 1 << channel;
 }
 
-// Note: Add your IRQ handlers here
+int exti_is_pending(uint32_t channel)
+{
+    struct exti *exti = EXTI_BASE;
+    return (exti->pr >> channel) & 1;
+}
+
+void exti9_5_irq_handler(void)
+{
+    encoder_irq_handler_left();
+    encoder_irq_handler_right();
+    button_irq_handler();
+}

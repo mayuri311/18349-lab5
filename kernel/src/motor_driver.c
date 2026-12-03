@@ -36,14 +36,34 @@ void motor_init(enum motor_mapping motor, struct motor_attr *attr,
 int sys_motor_set(enum motor_mapping motor, uint32_t duty_cycle,
                   direction_t direction)
 {
-    // NOTE: This function should return -1 if an invalid motor is given and 0
-    // otherwise
-    // TODO: Implement this function.
-    // Hint: Take a look at the datasheet for the L298N motor driver
+    if (motor >= NUM_MOTORS || duty_cycle > MAX_DUTY_CYCLE) return -1;
 
-    (void)motor;
-    (void)duty_cycle;
-    (void)direction;
+    struct motor_attr *m = &motors[motor];
 
+    switch (direction) {
+    case FREE:
+        gpio_clr(m->motor_in1.port, m->motor_in1.num);
+        gpio_clr(m->motor_in2.port, m->motor_in2.num);
+        duty_cycle = 0;
+        break;
+    case FORWARD:
+        gpio_clr(m->motor_in2.port, m->motor_in2.num);
+        gpio_set(m->motor_in1.port, m->motor_in1.num);
+        break;
+    case BACKWARD:
+        gpio_clr(m->motor_in1.port, m->motor_in1.num);
+        gpio_set(m->motor_in2.port, m->motor_in2.num);
+        break;
+    case STOP:
+        gpio_set(m->motor_in1.port, m->motor_in1.num);
+        gpio_set(m->motor_in2.port, m->motor_in2.num);
+        duty_cycle = MAX_DUTY_CYCLE;
+        break;
+    default:
+        return -1;
+    }
+
+    timer_set_duty_cycle(m->timer.timer, m->timer.channel,
+                         PWM_PERIOD * duty_cycle / MAX_DUTY_CYCLE);
     return 0;
 }

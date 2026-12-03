@@ -56,5 +56,8 @@
 
 #define SVC_REG_ENC_CALLBACK 24
 #define SVC_SET_MOTOR 25
+#define SVC_LCD_WRITE 26
+#define SVC_UART_GETC 27
+#define SVC_BUTTON_DELTA 28
 
 #endif /* _SVC_NUM_H_ */

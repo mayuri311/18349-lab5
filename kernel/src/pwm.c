@@ -46,33 +46,80 @@ struct tim2_5 {
 
 uint8_t IS_COMP = 0;
 
-#define TIM1_BASE (struct tim1 *) -1 // TODO: fill out address for TIMER 1
+#define TIM1_BASE ((struct tim1 *)0x40010000)
 
-struct tim2_5* const timer_base_pwm[] = {(void *)0x0,   // N/A - Don't fill out
-                                     (void *)0x0,   // N/A - Don't fill out
-                                     (void *)-1,    // TODO: fill out address for TIMER 2
-                                     (void *)-1,    // TODO: fill out address for TIMER 3
-                                     (void *)-1,    // TODO: fill out address for TIMER 4
-                                     (void *)-1};   // TODO: fill out address for TIMER 5
+struct tim2_5 *const timer_base_pwm[] = {(void *)0x0,         // N/A
+                                         (void *)0x0,         // N/A
+                                         (void *)0x40000000,  // TIM2
+                                         (void *)0x40000400,  // TIM3
+                                         (void *)0x40000800,  // TIM4
+                                         (void *)0x40000C00}; // TIM5
 
+#define CR1_CEN      (1 << 0)   // counter on
+#define CR1_ARPE     (1 << 7)   // buffer ARR
+#define EGR_UG       (1 << 0)   // load buffered values
+#define CCMR_PWM1    (0x6 << 4) // PWM mode 1
+#define CCMR_PRELOAD (1 << 3)   // buffer CCR so changes land between periods
+#define CCER_E       (1 << 0)   // normal output on
+#define CCER_NE      (1 << 2)   // complementary output on
+#define BDTR_MOE     (1 << 15)  // TIM1 main output enable
+
+// TIM1 matches TIM2-5 for every register used here except BDTR
+static struct tim2_5 *get_timer(uint32_t timer, uint32_t channel) {
+    if (timer < 1 || timer > 5 || channel < 1 || channel > 4) return NULL;
+    if (timer == 1) return (struct tim2_5 *)TIM1_BASE;
+    return timer_base_pwm[timer];
+}
+
+
+// prev timer fires interrupt at fixed rate and keep track of ticks passed
+// timer_start_pwm involves hardware pwn that has parameters for timer period,
+// frequencies as before but hardware takes care of turning on and off gpio pin
 void timer_start_pwm(uint32_t period, uint32_t duty_cycle, uint32_t timer, uint32_t channel) {
-    (void)period;
-    (void)duty_cycle;
-    (void)timer;
-    (void)channel;
-    return;
+    struct tim2_5 *tim = get_timer(timer, channel);
+    if (tim == NULL || period == 0 || duty_cycle > period) return;
+
+    // clock on (TIM1 is on APB2, TIM2-5 are on APB1)
+    struct rcc_reg_map *rcc = RCC_BASE;
+    if (timer == 1) rcc->apb2_enr |= (1 << 0);
+    else            rcc->apb1_enr |= (1 << (timer - 2));
+
+    // period and duty cycle, in 16 MHz ticks
+    tim->psc = 0;
+    tim->arr = period - 1;
+    tim->ccr[channel - 1] = duty_cycle;
+
+    // PWM mode
+    uint32_t reg = (channel - 1) / 2;
+    uint32_t shift = ((channel - 1) % 2) * 8;
+    tim->ccmr[reg] &= ~(0xFF << shift);
+    tim->ccmr[reg] |= (CCMR_PWM1 | CCMR_PRELOAD) << shift;
+
+    // connect the channel to its pin
+    uint32_t out = (timer == 1 && IS_COMP) ? CCER_NE : CCER_E;
+    tim->ccer &= ~(0xF << ((channel - 1) * 4));
+    tim->ccer |= out << ((channel - 1) * 4);
+    if (timer == 1) TIM1_BASE->bdtr |= BDTR_MOE;
+
+    // load the buffered values
+    tim->cr1 |= CR1_ARPE;
+    tim->egr = EGR_UG;
+    tim->cr1 |= CR1_CEN;
 }
 
 void timer_disable_pwm(uint32_t timer, uint32_t channel) {
-    (void)timer;
-    (void)channel;
-    return;
+    struct tim2_5 *tim = get_timer(timer, channel);
+    if (tim == NULL) return;
+
+    tim->ccer &= ~(0xF << ((channel - 1) * 4));
+    // only stop the counter if no other channel is using it
+    if (tim->ccer == 0) tim->cr1 &= ~CR1_CEN;
 }
 
+// dynamically set duty cycle after init timer and pwm mode
 void timer_set_duty_cycle(uint32_t timer, uint32_t channel, uint32_t duty_cycle) {
-    (void)timer;
-    (void)channel;
-    (void)(duty_cycle);
-    return;
-}
+    struct tim2_5 *tim = get_timer(timer, channel);
+    if (tim == NULL || duty_cycle > tim->arr + 1) return;
 
+    tim->ccr[channel - 1] = duty_cycle;
+}
