@@ -6,6 +6,7 @@
 
 # The Cortex M4 is a thumb only processor
 .cpu cortex-m4
+.fpu fpv4-sp-d16
 .syntax unified
 .section .ivt
 .thumb
@@ -13,22 +14,22 @@
 .global ivt
 ivt:
 @ TODO: add the stack and the reset handler addr here.
-.word   0                   /* stack top address */
-.word   0                   /* 1 Reset */
+.word   __msp_stack_top                   /* stack top address */
+.word   _reset_                   /* 1 Reset */
 .word   _nmi_               /* 2 NMI */
 .word   _hard_fault_        /* 3 Hard Fault */
-.word   spin                /* 4 MM Fault */
+.word   _mm_fault_          /* 4 MM Fault */
 .word   _bus_fault_         /* 5 Bus Fault */
 .word   _usage_fault_       /* 6 Usage Fault */
 .word   spin                /* 7 RESERVED */
 .word   spin                /* 8 RESERVED */
 .word   spin                /* 9 RESERVED*/
 .word   spin                /* 10 RESERVED */
-.word   spin                /* 11 SV call */
+.word   _svc_asm_handler_   /* 11 SV call */
 .word   spin                /* 12 Debug reserved */
 .word   spin                /* 13 RESERVED */
-.word   spin                /* 14 PendSV */
-.word   spin                /* 15 SysTick */
+.word   _pend_sv_           /* 14 PendSV */
+.word   systick_c_handler      /* 15 SysTick */
 .word   spin                /* 16 IRQ0 Window Watchdog Interrupt */
 .word   spin                /* 17 IRQ1 PVD */
 .word   spin                /* 18 IRQ2 TAMPER */
@@ -67,7 +68,7 @@ ivt:
 .word   spin                /* 51 IRQ35 SPI1   */
 .word   spin                /* 52 IRQ36 SPI2   */
 .word   spin                /* 53 IRQ37 USART1 */
-.word   spin                /* 54 IRQ38 USART2 */
+.word   USART2_IRQHandler   /* 54 IRQ38 USART2 */
 .word   spin                /* 55 IRQ39 USART3   */
 .word   spin                /* 56 IRQ40 EXTI15_10   */
 .word   spin                /* 57 IRQ41 RTCAlarm */
@@ -102,32 +103,85 @@ ivt:
 
 .thumb_func
 spin:
-
-
-.thumb_func
-_nmi_ : bkpt
-
+  bkpt
 
 .thumb_func
-_hard_fault_ : bkpt
-
-
-.thumb_func
-_mm_fault_: bkpt
-
+_nmi_ :
+  bkpt
 
 .thumb_func
-_bus_fault_ : bkpt
-
+_hard_fault_ :
+  bkpt
 
 .thumb_func
-_usage_fault_ : bkpt
+_mm_fault_:
+  bkpt
 
-// must call pend_pendsv to get the interrupt -> so in start scheduler and anywhere else
+.thumb_func
+_bus_fault_ :
+  bkpt
+
+.thumb_func
+_usage_fault_ :
+  bkpt
+
 .thumb_func
 _pend_sv_ :
+  mrs r0, psp
+  tst lr, #0x10 @ thread used fpu so bit 4 is cleared
+  it eq
+  vstmdbeq r0!, {s16-s31} @ save fp callee registers on user stack
+  push {r0, r4-r11, lr} @ psp and callee regs and EXC_RETRUN
+  mov r0, sp
+  bl pendsv_c_handler @ returns next thread's saved kernel sp
+  mov sp, r0
+  pop {r0, r4-r11, lr}
+  tst lr, #0x10
+  it eq
+  vldmiaeq r0!, {s16-s31}
+  msr psp, r0
+  bx lr
+
+.thumb_func
+_spi1_handler:
   bkpt
-  
+
+.thumb_func
+.global _reset_
+_reset_:
+
+@ Write your boot loader here!
+@ The bkpt instruction puts a breakpoint that fires an exception that
+@ can be caught if a debugger is attached.
+
+        @ copy.data
+        @ _bss_size  = _u_ebss - _k_bss;
+        @ _data_size = _u_edata - _k_data;
+    ldr r0, = _erodata
+    ldr r1, = _k_data
+    ldr r2, = _u_edata
+copy_loop:
+  cmp r1, r2
+  bhs copy_done
+  ldrb r3, [r0], #1
+  strb r3, [r1], #1
+  b copy_loop
+copy_done:
+      @ zero.bss: _k_bss to _u_ebss
+  ldr r0, =_k_bss
+  ldr r1, =_u_ebss
+  mov r2, #0
+zero_loop:
+  cmp r0, r1
+  bhs zero_done
+  strb r2, [r0], #1
+  b zero_loop
+zero_done:
+
+  bl kernel_main
+  bkpt
+
+
 .thumb_func
 .global _sys_tick_asm_
 _sys_tick_asm_:
@@ -136,4 +190,6 @@ _sys_tick_asm_:
 .thumb_func
 .global _svc_asm_handler_
 _svc_asm_handler_:
-  bkpt
+  @bkpt
+  mrs r0, psp        @ stack frame is first arg to svc_c_handler
+  b svc_c_handler    @ return ends exception

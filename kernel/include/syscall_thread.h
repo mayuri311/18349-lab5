@@ -146,4 +146,6 @@ void sys_wait_until_next_period( void );
 */
 void sys_thread_kill( void );
 
+int sys_thread_is_idle( void );
+
 #endif /* _SYSCALL_THREAD_H_ */

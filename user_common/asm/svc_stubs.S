@@ -9,129 +9,173 @@
 
 .cpu cortex-m4
 .syntax unified
-.section .swi_stub
+.section .swi_stub, "ax"
 .thumb
 
 #include "../../kernel/include/svc_num.h"
 
-.global _sbrk
-_sbrk:
-  bkpt
-
-.global _write
-_write:
-  bkpt
-
-.global _close
-_close:
-  bkpt
-
-.global _fstat
-_fstat:
-  bkpt
-
-.global _isatty
-_isatty:
-  bkpt
-
-.global _lseek
-_lseek:
-  bkpt
-
-.global _read
-_read:
-  bkpt
-
-.global _exit
-_exit:
-  bkpt
-
-.type thread_init, %function
-.global thread_init
-thread_init:
-  bkpt
-
-.type thread_create, %function
-.global thread_create
-thread_create:
-  bkpt
-
-.type thread_kill, %function
-.global thread_kill
-thread_kill:
-  bkpt
-
-.type scheduler_start, %function
-.global scheduler_start
-scheduler_start:
-  bkpt
-
-.type mutex_init, %function
-.global mutex_init
-mutex_init:
-  bkpt
-
-.type mutex_lock, %function
-.global mutex_lock
-mutex_lock:
-  bkpt
-
-.type mutex_unlock, %function
-.global mutex_unlock
-mutex_unlock:
-  bkpt
-
-.type wait_until_next_period, %function
-.global wait_until_next_period
-wait_until_next_period:
-  bkpt
-
-.global get_time
-get_time:
-  bkpt
-
-.global get_priority
-get_priority:
-  bkpt
-
-.global thread_time
-thread_time:
-  bkpt
-
-.global servo_enable
-servo_enable:
-  bkpt
-
-.global servo_set
-servo_set:
-  bkpt
-
-.global register_encoder_callback
-register_encoder_callback:
-    bkpt
-
-.global motor_set
-motor_set:
-    bkpt
-
-/* The following stubs are not required to be implemented */
-
+// not a real syscall, crt0 is the entry point
+.thumb_func
 .global _start
 _start:
   bkpt
 
+// args are already in r0-r3, kernel puts the return val back in r0
+
+.thumb_func
+.global _sbrk
+_sbrk:
+  svc #SVC_SBRK
+  bx lr
+
+.thumb_func
+.global _write
+_write:
+  svc #SVC_WRITE
+  bx lr
+
+.thumb_func
+.global _close
+_close:
+  svc #SVC_CLOSE
+  bx lr
+
+.thumb_func
+.global _fstat
+_fstat:
+  svc #SVC_FSTAT
+  bx lr
+
+.thumb_func
+.global _isatty
+_isatty:
+  svc #SVC_ISATTY
+  bx lr
+
+.thumb_func
+.global _lseek
+_lseek:
+  svc #SVC_LSEEK
+  bx lr
+
+.thumb_func
+.global _read
+_read:
+  svc #SVC_READ
+  bx lr
+
+.thumb_func
+.global _exit
+_exit:
+  svc #SVC_EXIT
+  b _exit
+
+.thumb_func
+.global thread_init
+thread_init:
+  svc #SVC_THR_INIT
+  bx lr
+
+.thumb_func
+.global thread_create
+thread_create:
+  svc #SVC_THR_CREATE
+  bx lr
+
+.thumb_func
+.global thread_kill
+thread_kill:
+  svc #SVC_THR_KILL
+  bx lr
+
+.thumb_func
+.global scheduler_start
+scheduler_start:
+  svc #SVC_SCHD_START
+  bx lr
+
+.thumb_func
+.global mutex_init
+mutex_init:
+  svc #SVC_MUT_INIT
+  bx lr
+
+.thumb_func
+.global mutex_lock
+mutex_lock:
+  svc #SVC_MUT_LOK
+  bx lr
+
+.thumb_func
+.global mutex_unlock
+mutex_unlock:
+  svc #SVC_MUT_ULK
+  bx lr
+
+.thumb_func
+.global wait_until_next_period
+wait_until_next_period:
+  svc #SVC_WAIT
+  bx lr
+
+.thumb_func
+.global get_time
+get_time:
+  svc #SVC_TIME
+  bx lr
+
+.thumb_func
+.global get_priority
+get_priority:
+  svc #SVC_PRIORITY
+  bx lr
+
+.thumb_func
+.global thread_time
+thread_time:
+  svc #SVC_THR_TIME
+  bx lr
+
+.thumb_func
+.global servo_enable
+servo_enable:
+  svc #SVC_SERVO_ENABLE
+  bx lr
+
+.thumb_func
+.global servo_set
+servo_set:
+  svc #SVC_SERVO_SET
+  bx lr
+
+// new in lab 5
+.thumb_func
+.global register_encoder_callback
+register_encoder_callback:
+  bkpt
+
+.thumb_func
+.global motor_set
+motor_set:
+  bkpt
+
+.thumb_func
 .global _kill
 _kill:
-  bkpt
-  
+  svc #SVC_EXIT
+  b _kill
+
+.thumb_func
 .global _gettimeofday
 _gettimeofday:
   bkpt
 
+.thumb_func
 .global _times
 _times:
   bkpt
 
+.thumb_func
 .global _getpid
 _getpid:
   bkpt
@@ -141,6 +185,3 @@ _getpid:
 idle_default:
   wfi
   b idle_default
- 
- 
- 
