@@ -39,6 +39,7 @@ struct i2c_reg_map {
 //for write
 #define I2C_ADDR (1 << 1)
 #define I2C_AF (1 << 10)
+#define I2C_SWRST (1 << 15)
 #define I2C_WRITE_BIT 0
 
 
@@ -57,6 +58,8 @@ void i2c_master_init(uint16_t clk){
 
     // timing regs only we while disabled
     i2c->CR1 &= ~I2C_PE;
+    i2c->CR1 |= I2C_SWRST;
+    i2c->CR1 &= ~I2C_SWRST;
 
     // clock fq 100 MHz
     i2c->CR2 = I2C_PCLK_MHZ;
