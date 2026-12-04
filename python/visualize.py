@@ -10,7 +10,7 @@ from matplotlib.animation import FuncAnimation
 
 MAX_LIST_LEN = 500
 
-SERIAL_PORT = "/dev/cu.usbmodem1103"
+SERIAL_PORT = "/dev/cu.usbmodem1303"
 BAUD = 115200
 
 LABELS = ["target", "left", "right"]
@@ -22,6 +22,16 @@ sent_at = 0.0
 def read_serial(port):
     while True:
         line = port.readline().decode(errors="ignore").strip()
+        if line.startswith("D "):
+            try:
+                values = [int(v) for v in line.split()[2:]]
+            except ValueError:
+                continue
+            if len(values) == 3:
+                with lock:
+                    for series, value in zip(data, values):
+                        series.append(value)
+            continue
         if line.startswith("$"):
             try:
                 values = [int(v) for v in line[1:].split(",")]
@@ -52,7 +62,7 @@ def main():
     fig, ax = plt.subplots()
     lines = [ax.plot([], [], label=name)[0] for name in LABELS]
     ax.set_xlim(0, MAX_LIST_LEN)
-    ax.set_ylim(-20, 250)
+    ax.set_ylim(-200, 250)
     ax.set_xlabel("sample (40 ms each)")
     ax.set_ylabel("RPM")
     ax.legend(loc="upper left")

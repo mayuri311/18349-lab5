@@ -71,6 +71,12 @@ static struct tim2_5 *get_timer(uint32_t timer, uint32_t channel) {
     return timer_base_pwm[timer];
 }
 
+// on startup per motor we call timer_start_pwm
+// periodically the PID compares the measured RPM to the target and picks a duty
+// which then calls motor_set -> SVC -> svc_motor_set
+// svc_motor_set then sets the direction and duty cycle
+// the pwm signal goes to H-bridge which controls motor's power supply
+// the encoders then see the new speed and repeats
 
 // prev timer fires interrupt at fixed rate and keep track of ticks passed
 // timer_start_pwm involves hardware pwn that has parameters for timer period,
@@ -117,6 +123,7 @@ void timer_disable_pwm(uint32_t timer, uint32_t channel) {
 }
 
 // dynamically set duty cycle after init timer and pwm mode
+// duty cycle sets power of the car
 void timer_set_duty_cycle(uint32_t timer, uint32_t channel, uint32_t duty_cycle) {
     struct tim2_5 *tim = get_timer(timer, channel);
     if (tim == NULL || duty_cycle > tim->arr + 1) return;

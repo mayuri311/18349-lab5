@@ -76,6 +76,7 @@ static void right_encoder_callback(uint32_t a, uint32_t b)
     update_encoder(&wheels[RIGHT_ENCODER], a, b);
 }
 
+// keep target within range
 static float clamp(float x, float lo, float hi)
 {
     if (x < lo) return lo;
@@ -85,6 +86,7 @@ static float clamp(float x, float lo, float hi)
 
 static void drive_wheel(wheel_t *w, int target)
 {
+    // measure the speed
     int32_t position = w->position;
     int32_t moved = (position - w->last_position) * w->encoder_sign;
     w->last_position = position;
@@ -93,35 +95,45 @@ static void drive_wheel(wheel_t *w, int target)
     float last_rpm = w->rpm;
     w->rpm += RPM_FILTER * (raw_rpm - w->rpm);
 
+    // find error (pos error means too slow, neg error means too fast)
     float error = target - w->rpm;
     w->rpm_int = (int)w->rpm;
     w->error_int = (int)error;
 
+    // let the motor free
+    // clear P and D so that it doesnt jump when you restart
     if (target == 0) {
         w->p = w->i = w->d = 0;
         motor_set(w->motor, 0, MOTOR_FREE);
         return;
     }
 
+    // p reacts to the current error
     w->p = KP * error;
+    // i adds error over time, grows until wheel reaches target and then holds power
+    // needed to stay there
     w->i = clamp(w->i + KI * error * PID_DT, MIN_MOTOR_SPEED, MAX_MOTOR_SPEED);
+    // d pushes back when speed changes too quickly to reduce overshoot
     w->d = -KD * (w->rpm - last_rpm) / PID_DT;
 
+    // add, clamp, motor_set
     float duty = clamp(w->p + w->i + w->d, MIN_MOTOR_SPEED, MAX_MOTOR_SPEED);
     motor_set(w->motor, (uint32_t)duty, MOTOR_FORWARD);
 }
 
+// control loop keeping wheels at target speed
 static void pid_thread(UNUSED void *arg)
 {
     while (1) {
         target_rpm = (int)clamp(
             target_rpm + get_button_delta() * TARGET_STEP_RPM, 0,
             MAX_TARGET_RPM);
-
+        // get_button_delta returns presses since last check
         for (int i = 0; i < NUM_WHEELS; i++) {
             drive_wheel(&wheels[i], target_rpm);
         }
         wait_until_next_period();
+        // sleep so that uart and lcd threads can run
     }
 }
 

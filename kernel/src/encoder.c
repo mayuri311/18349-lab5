@@ -10,6 +10,7 @@
 #define NUM_ENCODERS UINT32_C(2)
 #define PIN_NUM(side, encoder) \
     encoder_attributes[(side)].pins.encoder_pin_##encoder.num
+// looks up saved pin number
 #define GPIO_PIN(side, encoder)                                 \
     encoder_attributes[(side)].pins.encoder_pin_##encoder.port, \
         encoder_attributes[(side)].pins.encoder_pin_##encoder.num
@@ -48,6 +49,7 @@ void encoder_init(enum encoder_mapping encoder, struct encoder_pin_attr *attr)
     nvic_irq(attr->encoder_pin_b.irq_num, IRQ_ENABLE);
 }
 
+// disables extis for encoder pins
 void encoder_stop(enum encoder_mapping encoder)
 {
     disable_exti(PIN_NUM(encoder, a));
@@ -78,22 +80,29 @@ int sys_register_encoder_callback(uint32_t encoder,
 
 // NOTE: Make any modifications to the irq handlers if needed. This is where
 // your PCB design decisions may make your life either easier or harder!
+
 static void handle_encoder(enum encoder_mapping encoder)
 {
     struct encoder_attr *enc = &encoder_attributes[encoder];
     struct pin *a = &enc->pins.encoder_pin_a;
     struct pin *b = &enc->pins.encoder_pin_b;
 
+    // if neither pin is pending, return
     if (!exti_is_pending(a->num) && !exti_is_pending(b->num)) return;
 
+    // clear pending bits
     exti_clear_pending_bit(a->num);
     exti_clear_pending_bit(b->num);
 
+    // read A and B and call the callback with those values
+    // if an action is registered we do the +1 / -1
     if (enc->encoder_isr_callback != NULL) {
         enc->encoder_isr_callback(gpio_read(a->port, a->num),
                                   gpio_read(b->port, b->num));
     }
 }
+
+// hardware calls
 
 void encoder_irq_handler_left()
 {

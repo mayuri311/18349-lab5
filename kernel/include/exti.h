@@ -8,6 +8,10 @@
 #define FALLING_EDGE        2
 #define RISING_FALLING_EDGE 3
 
+// rising edge when pin goes low->high (01)
+// falling edge when pin goes high->low (10)
+// rising falling edge when pin goes either way (11)
+
 /**
  * @brief Enable an external interrupt
  *
