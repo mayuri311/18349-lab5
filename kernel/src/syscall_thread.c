@@ -59,15 +59,15 @@ float ub_table[] = {
 };
 
 typedef struct {
-  void *msp;
-  uint32_t prio;
-  uint32_t C;
-  uint32_t T;
-  uint32_t period_state;
-  uint32_t time_used;
-  uint32_t total_time;
-  int svc_status;
-  thread_state_t state;
+  void *msp; // saved kernel stack pointer, to find thread context
+  uint32_t prio; // priority (index in tcbs)
+  uint32_t C; // thread tick budget
+  uint32_t T; // thread period
+  uint32_t period_state; // when current period started
+  uint32_t time_used; // ticks used in the period, compared to C
+  uint32_t total_time; // lifetime ticks
+  int svc_status; // if swapped in between SVC
+  thread_state_t state; // check syscall_thread.h enum
   uint32_t eff_prio;     // prio it runs at rn, goes up to ceiling when it locks (HLP)
   uint32_t mutexes_held; // bit i set = holding mutex i
 } tcb_t;
@@ -106,6 +106,8 @@ typedef struct {
 } interrupt_stack_frame;
 
 // context for the first switch to the thread
+// this is because brand new thread has no saved context
+
 static void pendsv_context(tcb_t *t, uint32_t slot, void *fn, void *arg) {
   uint32_t u_top = (uint32_t)&__thread_u_stacks_top - slot *stack_bytes;
   uint32_t k_top = (uint32_t)&__thread_k_stacks_top - slot * stack_bytes;
@@ -140,6 +142,7 @@ void *pendsv_c_handler(void *context_ptr){
   tcb_t *next = idle_tcb;
   if (live_threads == 0) {
     next = default_tcb;
+    // user idle function 
   } else {
     tcb_t *best = NULL;
     for (uint32_t i = 0; i < num_slots; i++) {
@@ -147,6 +150,9 @@ void *pendsv_c_handler(void *context_ptr){
       if (t->state != RUNNABLE) continue;
       // on a tie the one holding a mutex wins
       // otherwise thread could jump ceiling
+
+      // the thread with lower eff_prio runs, the other is runnable until
+      // the first one waits or blocks or out of budget
       if (best == NULL || t->eff_prio < best->eff_prio ||
           (t->eff_prio == best->eff_prio && t->mutexes_held && !best->mutexes_held)) {
         best = t;
@@ -185,7 +191,10 @@ static uint32_t others_ceiling(uint32_t me) {
 }
 
 
-// scheduler tick
+// scheduler_tick (called by systick_c_handler)
+// changes tick to running thread, enforces C (each thread's tick budget),
+// starts new periods if thread's T has passed
+// pends pendsv
 void scheduler_tick(void) {
   uint32_t now = systick_get_sys_time();
 
@@ -205,6 +214,7 @@ void scheduler_tick(void) {
   for (uint32_t i = 0; i < num_slots; i++) {
     tcb_t *t = &tcbs[i];
     if (t->state == UNINIT) continue;
+    // scheduler can never pick up thread so systick skips it
     if (now >= t->period_state + t->T) {
       t->period_state += t->T;
       t->time_used = 0;
@@ -213,6 +223,8 @@ void scheduler_tick(void) {
   }
 
   // pensv chooses which thread runs next
+  // context switch based on highest priorty ready thread is always running
+  // changes when new period starts or when thread waits/blocks/unlocks/uses budget
   pend_pendsv();
 
 }
@@ -264,6 +276,9 @@ int sys_thread_init(
   return 0;
 }
 
+// add new thread's C/T to current total and compares
+// it to the bound for n+1 threads
+// ub depends on the set of threads and their C and T
 int sys_thread_create(
   void *fn,
   uint32_t prio,
@@ -276,6 +291,8 @@ int sys_thread_create(
 
   float u = utilization + (float)C / T;
   if (u > ub_table[live_threads + 1]) return -1;
+  // if ub test fails we return -1 before touching the state
+  // if passed we commit the new utilization and count
 
   tcb_t *t = &tcbs[prio];
   pendsv_context(t, prio, fn, vargp);
@@ -334,6 +351,7 @@ void sys_thread_kill(){
   cur->state = UNINIT;
   live_threads--;
   utilization -= (float)cur->C / cur->T;
+  // killing the thread subtracts its share in ub test
 
   // no threads left, let pendsv return to main
   if (live_threads == 0) {
@@ -363,10 +381,15 @@ kmutex_t *sys_mutex_init( uint32_t max_prio ) {
   return m;
 }
 
+// pendsv used to take first runnable slot since index is priority but now
+// we scan all slots for lowest eff_prio
+// added blocked state
+
 void sys_mutex_lock( kmutex_t *mutex ) {
   if (mutex == NULL || mutex->index >= num_mutexes) return;
 
   // idle and main aren't allowed to lock
+  // if thread locks mutex already held it becomes blocked and pends pendsv
   if (cur == idle_tcb || cur == default_tcb) {
     printk("warning: idle/main thread can't lock mutexes\n");
     return;

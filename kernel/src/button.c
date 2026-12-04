@@ -17,8 +17,8 @@ struct button {
 };
 
 static struct button buttons[NUM_BUTTONS] = {
-    {GPIO_A, 10, 40, +1, 0},
-    {GPIO_B, 5, 23, -1, 0},
+    {GPIO_A, 10, 40, -1, 0},
+    {GPIO_B, 5, 23, +1, 0},
 };
 
 static volatile int press_delta = 0;

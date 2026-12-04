@@ -200,6 +200,7 @@ _times:
 _getpid:
   bkpt
 
+@ idle_default puts processor to sleep
 .thumb_func
 .global idle_default
 idle_default:
